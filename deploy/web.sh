@@ -35,6 +35,8 @@ check_env() {
 up() {
   check_env
   docker network inspect edge >/dev/null 2>&1 || die "the edge network doesn't exist"
+  # Docker creates a missing bind-mount source as root, which locks the nightly jobs steps (uid 1000) out.
+  mkdir -p "$DATA/jobs"
   docker run -d --name "$NAME" --restart unless-stopped \
     --user 1000:1000 --cap-drop ALL --security-opt no-new-privileges --pids-limit 256 --memory 512m \
     --read-only --tmpfs /tmp --tmpfs /home/debrief:uid=1000,gid=1000,mode=0700 \
