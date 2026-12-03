@@ -3,6 +3,7 @@ the feed, and the published copy of the data. On the brief fixture day (tests/fi
 import hashlib
 import html as htmllib
 import json
+import os
 import re
 import xml.etree.ElementTree as ET
 
@@ -322,7 +323,8 @@ def test_the_site_build_is_byte_stable_and_publishes_only_the_public_data(tmp_pa
     assert [str(f) for f in files] == [f"{DATE}/brief.json", f"{DATE}/index.html", f"{DATE}/picture.svg", "404.html",
                                        "about/index.html", "calendar.js", "favicon.svg",
                                        "feed.xml", "fonts/OFL.txt", "fonts/newsreader-italic.woff2",
-                                       "fonts/newsreader.woff2", "index.html", "progress.js", "site.css"]
+                                       "fonts/newsreader.woff2", "index.html", "progress.js", "site.css",
+                                       "status.json"]
     pub = json.loads((tmp_path / "a" / DATE / "brief.json").read_text())
     assert "session" not in pub["meta"] and "warnings" not in pub["meta"]
     assert all(f["allowed"] for f in pub["fetches"]) and pub["sections"] == doc["sections"]
@@ -340,7 +342,7 @@ def test_two_builds_of_the_same_inputs_are_byte_identical(tmp_path):
     def tree(root):
         return {str(p.relative_to(root)): p.read_bytes() for p in sorted(root.rglob("*")) if p.is_file()}
     a = tree(tmp_path / "a")
-    assert len(a) == 20 and a == tree(tmp_path / "b")
+    assert len(a) == 21 and a == tree(tmp_path / "b")
     assert b'<section class="fig">' in a[f"{DATE}/index.html"] and b'<figure class="chart">' in a[f"{DATE}/index.html"]
 
 
@@ -762,6 +764,23 @@ def test_an_issue_with_no_headline_is_titled_by_its_date_in_the_feed(tmp_path):
     build.build(cfg, tmp_path / "out")
     entry = ET.parse(tmp_path / "out" / "feed.xml").getroot().find("{http://www.w3.org/2005/Atom}entry")
     assert entry.findtext("{http://www.w3.org/2005/Atom}title") == "Saturday, October 24, 2026"
+
+
+def test_status_names_the_newest_issue_and_when_its_brief_was_written(tmp_path):
+    cfg, doc = written(tmp_path)
+    two_v2_days(cfg, doc)
+    os.utime(cfg.data_dir / "runs" / "2026-10-25" / "brief.json", (1792912699, 1792912699))
+    build.build(cfg, tmp_path / "out")
+    status = (tmp_path / "out" / "status.json").read_text()
+    assert json.loads(status) == {"issue": "2026-10-25", "published_at": "2026-10-25T07:18:19+00:00"}
+    assert status.endswith("}\n")
+
+
+def test_a_site_with_no_v2_issues_has_no_status(tmp_path):
+    cfg, _ = setup_day(tmp_path)
+    add_v1(cfg, {"2026-10-23": v1_page({"dek": "x"})})
+    assert build.build(cfg, tmp_path / "out") == {"v2": [], "v1": ["2026-10-23"]}
+    assert not (tmp_path / "out" / "status.json").exists()
 
 
 def test_the_build_refuses_a_folder_with_files_in_it(tmp_path):
