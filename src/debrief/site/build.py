@@ -17,6 +17,8 @@
   fonts/              the typeface, Newsreader, upright and italic (templates/fonts/, with its license)
   404.html            the page for an address with no issue
   feed.xml            an Atom feed of the newest 30 issues, v1 and v2
+  status.json         the newest v2 issue's date and when its brief.json was written, a time a
+                      rebuild later in the day keeps, for alexwoodka.com's footer (none without v2 days)
 
 v2 days are the runs/<date>/brief.json files that validate. The v1 pipeline's pages (2026-09-14
 to 2026-10-25) were copied byte for byte into <data>/site/v1/ when v2 took over the site, and are
@@ -26,6 +28,7 @@ inputs give the same bytes.
 import json
 import re
 import shutil
+from datetime import datetime, timezone
 from pathlib import Path
 
 from ..triage.output import Validator
@@ -127,4 +130,9 @@ def build(cfg, out, validator=None, log=print):
     (out / "404.html").write_text(page.not_found_page())
     (out / "index.html").write_text(page.index_page(issues, pictures))
     (out / "feed.xml").write_text(page.feed(issues[:FEED_SIZE]))
+    if v2:
+        newest = max(v2)
+        written_at = (cfg.data_dir / "runs" / newest / "brief.json").stat().st_mtime
+        status = {"issue": newest, "published_at": datetime.fromtimestamp(written_at, timezone.utc).isoformat(timespec="seconds")}
+        (out / "status.json").write_text(json.dumps(status, sort_keys=True) + "\n")
     return {"v2": sorted(v2), "v1": sorted(set(v1) - set(v2))}
