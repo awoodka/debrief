@@ -339,6 +339,7 @@ def _rebuild(cfg, live, log, sqlite3):
     new = sqlite3.connect(tmp)
     backup_name, moved = None, {}
     if live.exists():
+        JobsStore(live).close()                  # the same columns as the new file, for INSERT ... SELECT *
         new.execute("ATTACH DATABASE ? AS old", (str(live),))
         old_tables = {r[0] for r in new.execute("SELECT name FROM old.sqlite_master WHERE type='table'")}
         for name in STATE_TABLES:

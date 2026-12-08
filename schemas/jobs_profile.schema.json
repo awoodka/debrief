@@ -87,7 +87,10 @@
                            "description": "USD an hour; a job whose stated pay is clearly below it is dropped (a year is 2,080 hours). Unstated or unclear pay stays. 0 turns the check off."},
         "unconfirmed_hosts": {"type": "array", "items": {"type": "string", "pattern": "^[a-z0-9-]+(\\.[a-z0-9-]+)+$"},
                               "uniqueItems": true, "default": [],
-                              "description": "sites (linkedin.com) whose copy of a job isn't enough on its own: a job whose every open listing is on them isn't scored or listed until a listing elsewhere turns up, such as the company's own board, which the board finder keeps looking for (missing: none)"}
+                              "description": "sites (linkedin.com) whose copy of a job isn't enough on its own: a job whose every open listing is on them isn't scored or listed until a listing elsewhere turns up, such as the company's own board, which the board finder keeps looking for (missing: none)"},
+        "never_keep": {"type": "array", "items": {"type": "string", "minLength": 1, "maxLength": 300},
+                       "maxItems": 20, "uniqueItems": true, "default": [],
+                       "description": "kinds of job Alex has ruled out, one per entry in plain words (sales roles, including pre-sales and sales engineering): the scoring call reads them and turns such a job down even when Alex could get it (missing: none)"}
       }
     },
     "ranking": {

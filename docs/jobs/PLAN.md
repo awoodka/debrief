@@ -1314,3 +1314,82 @@ Follow-ups, not started:
 - Workday's 429s at the 03:00 run;
 - company aliases;
 - the metro-name merge in `items.place_tokens`.
+
+## Revision 12 (2026-12-07): the grader drops only what Alex can't get or has ruled out
+
+On 12-07 the scoring call turned down 136 of the 813 jobs that passed the filters. A turned-down job
+appears nowhere on the site, and some of those calls were wrong:
+- A job asking for 1 or 2 years was dropped although `max_years` is 2. `rank.years_within` was meant to
+  rescue such a job by reading the years in its first mismatch, but `filters.min_years` only reads
+  "N years ... experience". The grader writes "requires 2+ years building production AI systems", so
+  the rescue fired for none of them.
+- The prompt's years example assumed a maximum of 1. It never said that 2-year jobs are fine under 2.
+- LinkedIn labels Affirm's "Software Engineer I" as Volunteer and Mid-Senior. The grader believed the
+  labels and dropped all three copies.
+- Starbridge was dropped for "U.S. citizenship required" although Alex is a citizen.
+- "Having shipped or run production systems at work" dropped about 28 jobs on its own. No profile
+  setting controlled it.
+
+Two of Revision 11's statements were also wrong. Nothing ranked Alex's areas first, because the prompt
+told the grader to ignore place, and code's penalty was 0. Staffing posts weren't hidden either. keep
+is a factual question, so `wants` could only lower their score.
+
+Alex's decisions of 2026-12-07:
+- Experience asked without a number of years doesn't drop a job, for now.
+- Sales-leaning roles are turned down: pre-sales, sales engineering, and solutions engineering that
+  supports selling. Forward deployed roles aren't sales.
+- Staffing firm, recruiting agency and reposter posts are turned down, even when they name the
+  employer.
+- Jobs that require a language other than English are turned down.
+- On 12-08: founding, first-engineer and early-engineer roles are kept like any other role, which
+  ends Revision 4's founding rule. Alex wants them and knows some founders. General applications and
+  talent pools are turned down.
+
+What changed:
+- **`filters.never_keep`.** A profile list of kinds of job Alex has ruled out, in his own words. The
+  grader gets it as `constraints.never_keep` and turns those jobs down even when Alex could get them.
+  This is the one place where taste drops a job, and it lives in the profile, not in code. The settings
+  page has a "Jobs to turn down" box. It is empty by default.
+- **Years are a number.** The grader answers `years_required`, the fewest years the listing requires
+  (0 when none), stored in a new `scores.years_required` column (migration 006). `rank.verdict`
+  compares the number with `filters.max_years`, and the grader no longer weighs years in keep.
+  `verdict` also serves `calibrate`, so both make the same call. Answers stored before this change
+  have no number, so code falls back to the description's years, as before. `years_within` is
+  deleted.
+- **The keep rules.** Experience that the listing asks for, such as production systems, is a mismatch,
+  not a drop. A job is dropped for level only when the listing says it's for experienced people. Job
+  sites' employment and level labels give way to the title and the qualifications. A role open only to
+  US citizens fits a US citizen. Anything asked for only as preferred never drops a job. A founding
+  role is kept like any other, with what it expects named in its mismatches.
+- **Places first among equal scores.** In the list's sort, a job in Alex's places comes before an equally
+  scored job elsewhere. No job ranks lower for its place, and none falls under the floor for it.
+- **Rebuild.** `collect._rebuild` migrates the live database before copying its tables, so a rebuild
+  run before anything else opens the database after a deploy doesn't fail on the new column.
+
+Measured on a copy of the 12-07 data, by grading the same 813 jobs again under profile v3 with four
+`never_keep` lines (sales; staffing firms, recruiters, job services, reposters and posts whose real
+employer isn't clear; other languages; general applications):
+- 144 jobs are turned down, against 136. 73 of them match a `never_keep` line, and 14 require more
+  than 2 years. The other 57 fail a rule Alex can't meet, such as an active clearance, a graduate
+  degree or a place he can't work. Jobs turned down for anything but sales, staffing and language
+  fall from 125 to 71.
+- 45 of the 136 jobs turned down on 12-07 are kept now. They include 29 of the 38 dropped for
+  experience with no number of years, 7 dropped for years, the three Affirm copies labeled Volunteer,
+  Starbridge, and 5 of the 9 founding roles. No job is turned down for years within `max_years`. The
+  first wording of this prompt still dropped 7 such jobs, which is why the keep rule now says
+  outright that years never decide it.
+- 53 jobs kept on 12-07 are turned down now. 52 are staffing firms, recruiters, job services,
+  reposters or sales roles. One is a legal analyst role that asks for a law degree.
+- The morning list has 7 jobs, against 9. Two Haystack posts and a Superworq repost of an Affirm job
+  leave. A Liquid AI research role joins the watchlist section, which shows a watched company's jobs
+  at any grade.
+
+The grader isn't consistent with itself. Asked about the same 813 jobs again with the old prompt, it
+kept 22 of its own 136 turn-downs and dropped 35 of its 669 keeps, and 64% of the grades came out the
+same. So about one turn-down in six flips on a second asking. MixRank's Colombia job is one of those
+flips: an earlier draft of this prompt put it on the list, and so did the old prompt on its second
+asking. Prompt wording alone can't make these calls repeatable, so a rule the grader keeps getting
+wrong belongs in code.
+
+A prompt change alone doesn't ask about stored jobs again. A profile save does, at `max_candidates`
+(200) a night, new jobs first. Saving the `never_keep` lines therefore starts the regrade.

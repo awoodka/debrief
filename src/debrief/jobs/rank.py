@@ -16,12 +16,14 @@
 4. The scoring call (score.py) for those jobs, in chunks of score.chunk_size. If it fails, the jobs
    it didn't answer wait below the list as "not scored" and the cursor stays put, so the next run
    asks again and they are still new.
-5. The list: kept jobs by score plus ranking.fresh_bonus for recently posted ones (ties: score, no
-   required years before some, a read description before none, points, newest, id). A job kept only
+5. The list: kept jobs (verdict: the model's keep, and no more years required than
+   filters.max_years) by score plus ranking.fresh_bonus for recently posted ones (ties: score, in
+   Alex's places before elsewhere, no required years before some, a read description before none,
+   points, newest, id). A job kept only
    by filters.locations.other_us (in the US, outside every area) ranks, lists and shows as if it scored
-   ranking.other_us_penalty less, and one whose description requires 1+ years of experience
-   (filters.min_years) as if it scored at most YEARS_CAP (adjusted); its entry keeps the model's own
-   score and says why. Each lands in one place
+   ranking.other_us_penalty less, and one that requires 1+ years of experience (the model's
+   years_required, else filters.min_years of its description) as if it scored at most YEARS_CAP
+   (adjusted); its entry keeps the model's own score and says why. Each lands in one place
    (PLACES): the list ("new") holds only tonight's fresh jobs (first seen since the last run,
    posted within ranking.fresh_days) scoring at least
    ranking.min_score, at most ranking.per_company from one company (items.company_key, so "Bask"
@@ -188,6 +190,7 @@ def _pass(cfg, mode, run_date, no_cap, dry_run, runner, now, log, since=None, na
     # 5. the list
     sent_ids = {x[0]["posting_id"] for x in sent}
     unread = {p["posting_id"] for p, _, _, text, *_ in passed if not text}
+    elsewhere = {p["posting_id"] for p, *_, facts in passed if facts.get("outside")}
     kept, not_kept = [], []
     for p, pts, _, _, _, facts in passed:
         a = answers.get(p["posting_id"])
@@ -195,20 +198,19 @@ def _pass(cfg, mode, run_date, no_cap, dry_run, runner, now, log, since=None, na
             if status in ("fallback", "dry_run") and p["posting_id"] in sent_ids:
                 kept.append((p, pts, None))
             continue
-        within = None if a["keep"] else years_within(a, prof["filters"]["max_years"])
-        if a["keep"] or within is not None:
-            kept.append((p, pts, adjusted({**a, "keep": True}, facts.get("min_years") or within, facts.get("outside"),
-                                          ranking["other_us_penalty"])))
+        keep, years, reason = verdict(a, facts, prof["filters"]["max_years"])
+        if keep:
+            kept.append((p, pts, adjusted(a, years, facts.get("outside"), ranking["other_us_penalty"])))
         else:
             not_kept.append((p, pts, a))
-            cut(p, "not kept", "; ".join(a["mismatches"]) or a["why"], pts, a)
+            cut(p, "not kept", reason, pts, a)
 
     def order(x):
         p, pts, a = x
         sc = a["score"] if a else 0
         bonus = fresh_bonus(p, prof, started) if a else 0
-        return (-(sc + bonus), -sc, bool(a and a.get("years")), p["posting_id"] in unread, -pts, -prescore._ts(posted(p)),
-                p["posting_id"])
+        return (-(sc + bonus), -sc, p["posting_id"] in elsewhere, bool(a and a.get("years")), p["posting_id"] in unread, -pts,
+                -prescore._ts(posted(p)), p["posting_id"])
     kept.sort(key=order)
     groups = collapse(kept)
     if daily:
@@ -340,12 +342,17 @@ NOTES_ON_SCORE = ("place_note", "years_note")
 ADJUSTED = ("model_score", "years", *NOTES_ON_SCORE)
 
 
-def years_within(a, max_years):
-    """The years a dropped job's reason (its first mismatch) asks for, when they are within max_years, else
-    None. The scoring call sometimes drops "1-3 years" although the profile allows 1; Alex keeps such a job,
-    ranked as YEARS_CAP at most."""
-    n = filters.min_years((a.get("mismatches") or [""])[0])
-    return n if n is not None and n <= max_years else None
+def verdict(a, facts, max_years):
+    """(kept, years, reason) for a scored job. The model judges keep on everything but years; code
+    compares the years the job requires with max_years: the model's years_required, else the
+    description's (facts' min_years), which stand in for answers from before the model reported
+    years. reason, for a job only its years drop: "requires N years, more than M", then the model's
+    mismatches; for any other job: the model's mismatches, or its why when there are none."""
+    years = a["years_required"] if a["years_required"] is not None else facts.get("min_years")
+    if a["keep"] and years is not None and years > max_years:
+        over = f"requires {years} year{'' if years == 1 else 's'}, more than {max_years}"
+        return False, years, "; ".join([over, *a["mismatches"]])
+    return a["keep"], years, "; ".join(a["mismatches"]) or a["why"]
 
 
 def adjusted(a, years, outside, penalty):

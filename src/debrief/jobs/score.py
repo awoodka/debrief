@@ -3,10 +3,12 @@
 (prompts/jobs_score_v1.md), no settings, MCP servers or slash commands, in an empty directory.
 
 The user message is the profile and the jobs, as JSON inside tags with "</" escaped. For each job
-the model answers keep (Alex could apply: Revision 3's rule), score (1-10 relevance), why (one
-line) and mismatches. Answers are cached in <data>/jobs/cache/score/<key>.json, keyed by
-everything the call sees, so re-running on the same data replays the answer for free. A failed
-call is retried once; then ScoringError, and the caller ranks by points instead.
+the model answers years_required (the fewest years of experience the listing requires, which code
+compares with filters.max_years: rank.verdict; 0 when none), keep (Alex could apply: Revision 3's
+rule, years aside), score (1-10 relevance), why (one line) and mismatches. Answers are cached in
+<data>/jobs/cache/score/<key>.json, keyed by everything the call sees, so re-running on the same
+data replays the answer for free. A failed call is retried once; then ScoringError, and the caller
+ranks by points instead.
 """
 import hashlib
 import json
@@ -23,9 +25,10 @@ SCHEMA = {
     "type": "object", "additionalProperties": False, "required": ["items"],
     "properties": {"items": {"type": "array", "items": {
         "type": "object", "additionalProperties": False,
-        "required": ["id", "keep", "score", "why", "mismatches"],
+        "required": ["id", "years_required", "keep", "score", "why", "mismatches"],
         "properties": {
             "id": {"type": "string"},
+            "years_required": {"type": "integer", "minimum": 0},
             "keep": {"type": "boolean"},
             "score": {"type": "integer", "minimum": 1, "maximum": 10},
             "why": {"type": "string"},
@@ -83,7 +86,7 @@ def profile_view(profile):
                         "other_us_places_ok": bool(f["locations"].get("other_us")),
                         "max_years_experience": f["max_years"], "work_authorization": f["work_authorization"],
                         "clearance": f["clearance"], "full_time_only": f["full_time_only"],
-                        "new_grad_only": f["new_grad_only"]},
+                        "new_grad_only": f["new_grad_only"], "never_keep": f.get("never_keep", [])},
     }
     if profile.get("resume"):
         view["resume"] = profile["resume"]
@@ -135,7 +138,8 @@ def prompt_version(s, system):
 
 
 def validate(answer, ids, s):
-    """{id: {keep, score, why, mismatches}} for every job, or ScoringError."""
+    """{id: {years_required, keep, score, why, mismatches}} for every job, or ScoringError.
+    years_required is a whole number from 0 to 30, else None."""
     seen = {}
     for it in (answer or {}).get("items") or []:
         if isinstance(it, dict) and it.get("id") in ids and it["id"] not in seen:
@@ -149,7 +153,9 @@ def validate(answer, ids, s):
         score = it.get("score")
         if not isinstance(score, int) or not 1 <= score <= 10:
             raise ScoringError(f"{i}: score {score!r} isn't 1-10")
-        out[i] = {"keep": bool(it.get("keep")), "score": score, "why": sanitize.text(it.get("why"), s["why_max_chars"]),
+        years = it.get("years_required")
+        out[i] = {"years_required": years if type(years) is int and 0 <= years <= 30 else None,
+                  "keep": bool(it.get("keep")), "score": score, "why": sanitize.text(it.get("why"), s["why_max_chars"]),
                   "mismatches": [sanitize.text(m, 120) for m in (it.get("mismatches") or []) if str(m).strip()][:s["mismatch_max"]]}
     return out
 

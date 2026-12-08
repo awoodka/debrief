@@ -148,9 +148,9 @@ class JobsStore(Store):
         return d
 
     def save_score(self, posting_id, profile_id, run_id, at, answer, model, prompt_version):
-        self.run("INSERT OR REPLACE INTO scores VALUES (?,?,?,?,?,?,?,?,?,?)",
+        self.run("INSERT OR REPLACE INTO scores VALUES (?,?,?,?,?,?,?,?,?,?,?)",
                  (posting_id, profile_id, run_id, at, answer["score"], int(answer["keep"]), answer["why"],
-                  dumps(answer["mismatches"]), model, prompt_version))
+                  dumps(answer["mismatches"]), model, prompt_version, answer["years_required"]))
 
     def save_list(self, list_date, run_id, rows, sections=DAILY):
         """rows: [(section, rank, posting_id, score, points)]; replaces that date's rows for these
