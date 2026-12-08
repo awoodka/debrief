@@ -247,11 +247,22 @@ def test_link_prefers_the_companys_own_listing(store):
     assert p["url"] == gh + "/application?embed=true" and p["closed_at"] is None
 
 
+def test_a_fresh_linkedin_repost_never_takes_the_link_from_jobright(store):
+    jr, li = "https://jobright.ai/jobs/info/abc", "https://www.linkedin.com/jobs/view/4000000001"
+    apply(store, "jobright", [it("j1", url=jr, published_at="2026-10-01T00:00:00Z")])
+    apply(store, "alert-inbox", [it("linkedin:4000000001", url=li, published_at="2026-11-04T00:00:00Z")])
+    assert _only_posting(store)["url"] == jr
+    apply(store, "jobright", [it("j1", url=jr, active=False)], fetched_at="2026-11-05T08:00:00Z")
+    assert _only_posting(store)["url"] == li                                    # the open listing still beats a gone one
+
+
 def test_link_ranks():
     r = build.link_rank
     assert r("watchlist", "https://x.test/", True) < r("s", "https://jobs.lever.co/a/0f1e2d3c-1111-2222-3333-444455556666", True)
     assert r("s", "https://careers.acme.com/job/1", True) < r("s", "https://go.vansh.nyc/P4", True)
-    assert r("s", "https://www.linkedin.com/jobs/view/1", True)[1] == 3
+    newest = "2026-08-04T00:00:00Z"
+    assert (r("s", "https://jobright.ai/jobs/info/abc", True) < r("s", "https://www.indeed.com/viewjob?jk=9", True, newest)
+            < r("s", "https://www.linkedin.com/jobs/view/1", True, newest))
     assert r("s", "https://go.vansh.nyc/P4", True) < r("watchlist", "https://x.test/", False)              # open beats gone
     newer, older = r("s", "https://t.test/2", True, "2026-08-04T00:00:00Z"), r("s", "https://t.test/1", True, "2026-08-03T00:00:00Z")
     assert newer < older                                                                                    # newest repost wins
