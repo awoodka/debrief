@@ -84,7 +84,10 @@
         "full_time_only": {"type": "boolean", "description": "drop jobs a source marks part-time, contract, temporary or internship"},
         "new_grad_only": {"type": "boolean", "description": "keep only jobs with a sign they're for new grads: the title or the source's level, and with a description, a new-grad list or the description itself"},
         "min_hourly_pay": {"type": "number", "minimum": 0, "maximum": 500,
-                           "description": "USD an hour; a job whose stated pay is clearly below it is dropped (a year is 2,080 hours). Unstated or unclear pay stays. 0 turns the check off."}
+                           "description": "USD an hour; a job whose stated pay is clearly below it is dropped (a year is 2,080 hours). Unstated or unclear pay stays. 0 turns the check off."},
+        "unconfirmed_hosts": {"type": "array", "items": {"type": "string", "pattern": "^[a-z0-9-]+(\\.[a-z0-9-]+)+$"},
+                              "uniqueItems": true, "default": [],
+                              "description": "sites (linkedin.com) whose copy of a job isn't enough on its own: a job whose every open listing is on them isn't scored or listed until a listing elsewhere turns up, such as the company's own board, which the board finder keeps looking for (missing: none)"}
       }
     },
     "ranking": {

@@ -14,6 +14,7 @@ import json
 import re
 import unicodedata
 from dataclasses import asdict, dataclass, field
+from urllib.parse import urlsplit
 
 from . import boards
 
@@ -173,6 +174,13 @@ def job_key(item):
         return item.job_key
     found = boards.job_from_url(item.url)
     return f"job:{found}" if found else None
+
+
+def site_of(url, sites):
+    """The one of `sites` ("linkedin.com") a listing's URL is on, at it or under it ("www.linkedin.com"),
+    or None."""
+    host = (urlsplit(url or "").hostname or "").lower()
+    return next((s for s in sites if host == s or host.endswith("." + s)), None)
 
 
 def posting_id_for(key):

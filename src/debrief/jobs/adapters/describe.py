@@ -10,8 +10,10 @@ know, or a Greenhouse id whose board we don't (below). It asks the job board's o
   Recruitee
 A job no board reaches gets the page an aggregator's listing links to (PAGES: jobright, LinkedIn's
 guest job page), at most options.max_pages[site] a night, outside max_requests. What the raw store keeps
-of such a page is the job alone (its description and criteria), never the people it names. A host that
-blocks us is asked nothing more that run (adapters.Ctx); its jobs wait.
+of such a page is the job alone (its description and criteria), never the people it names. A job that
+filters.unconfirmed holds gets no page, since a description would end the board finder's search for the
+listing that releases it. A host that blocks us is asked nothing more that run (adapters.Ctx); its jobs
+wait.
 
 Where the board names the job's country (Workday, Lever, Ashby), texts() adds it to the job's facts
 (board_country, board_more_places): the filters trust it over a list's place.
@@ -273,7 +275,7 @@ def targets(store, profile, run_date, now):
         else:
             if guess:
                 out.append(guess)
-            if pages := _page_listings(store, p):
+            if (pages := _page_listings(store, p)) and not filters.unconfirmed(store.posting_links(p["posting_id"]), profile):
                 out.append(("page", None, pages, p))      # after a guess, read only if it finds no board
     since, ranking = store.score_since(run_date), profiles.ranking(profile)
     newest = sorted(out, key=lambda t: t[3]["first_seen_at"], reverse=True)

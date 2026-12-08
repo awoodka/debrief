@@ -132,6 +132,66 @@ def test_score_run_no_cap_and_fallback(cfg):
     store.close()
 
 
+LI = "https://www.linkedin.com/jobs/view/{}"
+NEW_GRAD = "Software Engineer, New Grad"
+
+
+def _companies_asked(runner):
+    return sorted(json.loads(line)["company"] for stdin in runner.calls
+                  for line in stdin.split("<jobs>\n")[1].split("\n</jobs>")[0].splitlines())
+
+
+def _linkedin_night(tmp_path, hosts):
+    c = jconfig.load(env={"DEBRIEF_DATA_DIR": str(tmp_path)})
+    prof = copy.deepcopy(BASE)
+    if hosts is not None:
+        prof["filters"]["unconfirmed_hosts"] = hosts
+    profile.save(c, prof)
+    store = JobsStore(state_path(c))
+    with store.transaction():
+        build.apply(store, src(id="linkedin-search"), FakeAdapter({0: [it("linkedin:1", title=NEW_GRAD, company="Acme", url=LI.format(1)),
+                                                                     it("linkedin:2", title=NEW_GRAD, company="Beta", url=LI.format(2))]}),
+                    [rec("{}", fetched_at=AT)], ["r"])
+        build.apply(store, src(id="simplify-newgrad"),
+                    FakeAdapter({0: [it("s2", title=NEW_GRAD, company="Beta", url="https://job-boards.greenhouse.io/beta/jobs/2")]}),
+                    [rec("{}", fetched_at=AT)], ["r"])
+    store.close()
+    return c
+
+
+@pytest.mark.parametrize("hosts", [None, []], ids=["missing", "empty"])
+def test_without_unconfirmed_hosts_a_job_only_on_linkedin_is_scored(tmp_path, hosts):
+    r = Runner()
+    rep = rank.run(_linkedin_night(tmp_path, hosts), run_date="2026-11-04", runner=r, now=NOW, log=lambda *a: None)
+    assert _companies_asked(r) == ["Acme", "Beta"] and "unconfirmed" not in rep["stages"]
+
+
+def test_a_job_only_on_linkedin_waits_unscored_until_a_listing_elsewhere_confirms_it(tmp_path):
+    cfg = _linkedin_night(tmp_path, ["linkedin.com"])
+    r = Runner()
+    rep = rank.run(cfg, run_date="2026-11-04", runner=r, now=NOW, log=lambda *a: None)
+    assert _companies_asked(r) == ["Beta"] and rep["stages"]["unconfirmed"] == 1
+    reason = "only on linkedin.com: no listing elsewhere yet"
+    assert [(c["company"], c["reason"]) for c in rep["cuts"] if c["stage"] == "unconfirmed"] == [("Acme", reason)]
+    assert "Acme" not in json.dumps(rep["list"]) and "Acme" not in json.dumps(rank.below(rep))
+    md = rank.render_report(rep)
+    assert "| unconfirmed | 1 |" in md and f"| unconfirmed | {NEW_GRAD} — Acme | {reason} |" in md
+    catchup = rank.catchup(cfg, run_date="2026-11-04", dry_run=True, now=NOW, log=lambda *a: None)
+    assert catchup["stages"]["unconfirmed"] == 1
+
+    store = JobsStore(state_path(cfg))
+    acme = store.item("linkedin-search", "linkedin:1")["posting_id"]
+    with store.transaction():
+        build.apply(store, src(id=build.FINDER), FakeAdapter({0: [it("ashby:u1", title=NEW_GRAD, company="Acme",
+                                                                    url="https://jobs.ashbyhq.com/acme/u1", job_key="job:ashby:u1",
+                                                                    board="ashby:acme", target=acme)]}),
+                    [rec("{}", fetched_at="2026-11-05T08:00:00Z")], ["r"])
+    store.close()
+    r.calls.clear()
+    rep = rank.run(cfg, run_date="2026-11-05", runner=r, now=NOW, log=lambda *a: None)
+    assert _companies_asked(r) == ["Acme"] and "unconfirmed" not in rep["stages"]
+
+
 def test_points_and_select():
     prof = copy.deepcopy(BASE)
     p = {"posting_id": "p1", "title": "Software Engineer, New Grad 2027", "company": "Acme", "locations": [],

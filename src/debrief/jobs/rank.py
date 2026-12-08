@@ -6,7 +6,9 @@
    are the pool's postings first seen since the last scoring run (meta score_cursor).
 2. Filters (filters.py), with the job's description when there is one, on the whole pool every
    night: a job leaves when it closes, ages past max_age_days or fails a filter. Full cut detail is
-   kept for new postings; carried-over ones are only counted.
+   kept for new postings; carried-over ones are only counted. A job that passes but whose every open
+   listing is on a site in filters.unconfirmed_hosts is cut as "unconfirmed" and stays in the pool
+   unscored, until a listing elsewhere turns up (filters.unconfirmed).
 3. Points (prescore.py) for jobs with no answer for this profile version: ranking.threshold, then
    at most ranking.max_candidates answers a night (tonight's fresh jobs first, the watchlist first
    among them, then the rest). A job over the cap stays in the pool and is asked another night.
@@ -152,6 +154,10 @@ def _pass(cfg, mode, run_date, no_cap, dry_run, runner, now, log, since=None, na
             continue
         if since_at and not watched and (posted(p) or "") < since_at:
             cut(p, "age", f"posted {(posted(p) or '?')[:10]}, before {posted_since}")
+            continue
+        why = filters.unconfirmed(store.posting_links(p["posting_id"]), prof)
+        if why:
+            cut(p, "unconfirmed", why)
             continue
         pts, parts = prescore.points(p, prof, started, text=text, facts=v.facts, sources=srcs, early_sources=E)
         passed.append((p, pts, parts, text, srcs, v.facts))

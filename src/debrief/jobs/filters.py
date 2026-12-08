@@ -25,12 +25,16 @@ that fails names the stage:
   years       no "N+ years of experience" above max_years (text only)
 The text-based checks run only when a description is given, so `describe` can pre-filter without
 one and `score` filters again with it.
+
+unconfirmed(links, profile) is the stage "unconfirmed", which rank.py cuts after check(). It stays out
+of check() because the board finder calls check() and must keep looking for a held job: the company's
+listing it finds is what releases the job.
 """
 import re
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta
 
-from .items import METROS, company_norm, early_career, says_new_grad
+from .items import METROS, company_norm, early_career, says_new_grad, site_of
 
 
 @dataclass
@@ -547,3 +551,13 @@ def check(posting, profile, now, text=None, listed_early=False, listed_trusted=F
         if n is not None and n > f["max_years"]:
             return Verdict(False, "years", f"asks for {n}+ years of experience (max {f['max_years']})", facts)
     return Verdict(True, facts=facts)
+
+
+def unconfirmed(links, profile):
+    """Why the job can't be trusted yet, or None: it has an open listing (links: store.posting_links)
+    and every open one is on a site in filters.unconfirmed_hosts."""
+    hosts = profile["filters"].get("unconfirmed_hosts") or ()
+    on = {site_of(r["url"], hosts) for r in links if r["active"]}
+    if not hosts or not on or None in on:
+        return None
+    return f"only on {', '.join(sorted(on))}: no listing elsewhere yet"

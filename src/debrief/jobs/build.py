@@ -11,7 +11,7 @@ same raw files rebuilds the same rows.
     Board-finder listings (FOLLOWERS) don't count: the finder reads a board once, not every night,
     so the sources that found the job still decide when it's gone.
   - A posting's link is chosen from all its listings (link_rank): the company's own listing of the
-    job first, an aggregator's page only when nothing better exists.
+    job first, an aggregator's page only when nothing better exists, jobright's before LinkedIn's.
   - "full" snapshot sources: a listing missing from a complete response for its scope (every
     request ok, none a 304, none marked partial: the adapter stopped before the end of the list)
     is made inactive. If a complete response parsed to nothing while the
@@ -27,12 +27,11 @@ same raw files rebuilds the same rows.
 """
 from collections import Counter, defaultdict
 from datetime import datetime
-from urllib.parse import urlsplit
 
 from ..store import loads, raw
 from .boards import job_from_url
 from .items import (company_norm, company_short, content_hash, core_title, early_career, fuzzy_key, job_key,
-                    locations_overlap, place_tokens, posting_id_for)
+                    locations_overlap, place_tokens, posting_id_for, site_of)
 
 MASS_CLOSE_GUARD = 5
 
@@ -43,14 +42,14 @@ AGGREGATOR_HOSTS = ("jobright.ai", "go.vansh.nyc", "simplify.jobs", "himalayas.a
                     "weworkremotely.com", "jobicy.com", "themuse.com", "adzuna.com", "news.ycombinator.com",
                     "linkedin.com", "indeed.com", "glassdoor.com", "wellfound.com", "joinhandshake.com",
                     "dice.com", "builtin.com", "ziprecruiter.com")
+AGGREGATOR_TIERS = {"jobright.ai": 3, "linkedin.com": 5}     # every other aggregator: 4
 WATCHLIST = "watchlist"
 FINDER = "board-finder"
 FOLLOWERS = (FINDER,)      # sources whose listings never keep a posting open by themselves
 
 
 def _aggregator(url):
-    host = (urlsplit(url).hostname or "").lower()
-    return any(host == h or host.endswith("." + h) for h in AGGREGATOR_HOSTS)
+    return site_of(url, AGGREGATOR_HOSTS)
 
 
 def link_rank(source_id, url, active, published_at=None):
@@ -58,19 +57,21 @@ def link_rank(source_id, url, active, published_at=None):
       0  the company's board, read through its own API (the watchlist)
       1  a job-board page for the job (Greenhouse, Lever, Ashby, Workday, ...)
       2  another page on the company's own site (amazon.jobs, careers.microsoft.com, ...)
-      3  an aggregator's page or a short link
+      3  jobright's page
+      4  another aggregator's page or a short link
+      5  LinkedIn's page, often a repost under a fresh date (Alex: LinkedIn last)
     A listing that's still open beats one that's gone. Within a tier the newest listing wins: a
     company that posts the same role under several ids, as TikTok does, gets its latest one."""
     if not url:
-        tier = 4
+        tier = 6
     elif source_id == WATCHLIST:
         tier = 0
     elif job_from_url(url):
         tier = 1
-    elif not _aggregator(url):
+    elif not (site := _aggregator(url)):
         tier = 2
     else:
-        tier = 3
+        tier = AGGREGATOR_TIERS.get(site, 4)
     newest_first = -datetime.fromisoformat(published_at.replace("Z", "+00:00")).timestamp() if published_at else 0.0
     return (not active, tier, newest_first)
 
