@@ -6,7 +6,8 @@ job: {"posting_id", "label": "yes" | "no", "note"}. "yes" means Alex could apply
 
 For each labeled job the pipeline's decision is, in order:
   - cut by a code filter (filters.check, with the description when there is one): "no";
-  - the scoring call's keep for the current profile version: "yes" or "no";
+  - the list's keep for the current profile version (rank.verdict: the scoring call's keep, and no
+    more years required than filters.max_years): "yes" or "no";
   - neither (never scored): left out of the agreement.
 The report counts agreement, wrong keeps (labeled no, kept) and wrong drops (labeled yes, dropped:
 the costly kind, since a dropped job is never seen), and lists every disagreement with the reason
@@ -16,7 +17,7 @@ import json
 from collections import Counter
 from datetime import datetime, timezone
 
-from . import filters, profile as profiles
+from . import filters, profile as profiles, rank
 from .collect import early_sources, trusted_sources
 from .store import JobsStore, state_path
 
@@ -56,7 +57,8 @@ def run(cfg, now=None):
         if not v.ok:
             decided, by, why = "no", f"filter: {v.stage}", v.reason
         elif a is not None:
-            decided, by, why = ("yes" if a["keep"] else "no"), "model", "; ".join(a["mismatches"]) or a["why"]
+            keep, _, why = rank.verdict(a, v.facts, prof["filters"]["max_years"])
+            decided, by = ("yes" if keep else "no"), "model"
         else:
             c["not scored"] += 1
             continue

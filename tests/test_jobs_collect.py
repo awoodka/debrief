@@ -622,6 +622,24 @@ def test_rebuild_reproduces_the_live_tables(tmp_path, monkeypatch):
     assert after == before
 
 
+
+def test_rebuild_carries_scores_from_a_database_before_migration_006(tmp_path, monkeypatch):
+    cfg = _cfg(tmp_path, monkeypatch, {"simplify-newgrad"})
+    simplify = [{"id": "s1", "title": "SWE", "company_name": "Acme", "url": "https://x.test/1", "active": True}]
+    collect.run(cfg, client=SiteClient({cfg.source("simplify-newgrad").url: simplify}), run_date="2026-11-04", env={},
+                log=lambda *a, **k: None)
+    con = sqlite3.connect(state_path(cfg))
+    pid = con.execute("SELECT posting_id FROM postings").fetchone()[0]
+    con.execute("ALTER TABLE scores DROP COLUMN years_required")      # as written before the scoring call read years
+    con.execute("UPDATE meta SET value='5' WHERE key='schema_version'")
+    con.execute("INSERT INTO scores VALUES (?, 'prof', 'run', '2026-11-04T00:00:00Z', 6, 1, 'why', '[]', 'm', 'v')", (pid,))
+    con.commit()
+    con.close()
+    collect.rebuild(cfg, log=lambda *a: None)
+    con = sqlite3.connect(state_path(cfg))
+    assert con.execute("SELECT posting_id, score, years_required FROM scores").fetchall() == [(pid, 6, None)]
+    con.close()
+
 # ----------------------------------------------------------------------------- describe (M2)
 
 from debrief.jobs.adapters import describe as describe_mod  # noqa: E402
@@ -775,7 +793,7 @@ def test_remap_carried_moves_shown_and_scored_rows(tmp_path):
     n = sqlite3.connect(new_p)
     n.executemany(post, [("p:main", AT, AT), ("p:same", AT, AT)])
     n.executemany(item, [("s", "copy", "p:main", AT, AT), ("s", "main", "p:main", AT, AT), ("s", "same", "p:same", AT, AT)])
-    score = "INSERT INTO scores VALUES (?,?,'run','2026-11-05T00:00:00Z',?,1,'why','[]','m','v')"
+    score = "INSERT INTO scores VALUES (?,?,'run','2026-11-05T00:00:00Z',?,1,'why','[]','m','v',NULL)"
     n.executemany(score, [("p:copy", "prof", 7), ("p:main", "prof", 5), ("p:copy", "other", 6), ("p:same", "prof", 4)])
     n.executemany("INSERT INTO highlighted VALUES (?,?,?,?)", [("p:copy", "2026-11-05", "c1", "catchup"),
                                                               ("p:same", "2026-11-05", "c1", "catchup")])

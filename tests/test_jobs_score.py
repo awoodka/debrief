@@ -1,6 +1,7 @@
 import copy
 import dataclasses
 import json
+import shutil
 from datetime import datetime, timezone
 
 import pytest
@@ -56,6 +57,14 @@ def test_validate():
         score.validate({"items": []}, ["j1"], S)
     with pytest.raises(ScoringError):
         score.validate({"items": [{"id": "j1", "keep": True, "score": 11, "why": "", "mismatches": []}]}, ["j1"], S)
+
+
+def test_validate_keeps_years_required_only_as_a_whole_number_from_0_to_30():
+    item = {"id": "j1", "keep": True, "score": 7, "why": "", "mismatches": []}
+    years = lambda it: score.validate({"items": [it]}, ["j1"], S)["j1"]["years_required"]
+    assert [years({**item, "years_required": n}) for n in (0, 2, 30)] == [0, 2, 30]
+    assert [years({**item, "years_required": bad}) for bad in (None, True, False, "2", -1, 31, 2.5)] == [None] * 7
+    assert years(item) is None
 
 
 def test_call_caches_and_retries(tmp_path):
@@ -469,27 +478,91 @@ def test_level_no_years_sign_lets_a_read_plain_title_reach_the_scorer(tmp_path):
     assert [j["company"] for j in _jobs_sent(r.calls[0])] == ["Readco"]
 
 
-class Drops:
-    """A fake claude that drops every job, giving its title's reason (and score 6)."""
-    def __init__(self, reasons):
-        self.reasons = reasons
+class Grader:
+    """A fake claude that keeps every job, reads no years and scores 5, except where its title's
+    entry in `answers` says otherwise."""
+    def __init__(self, answers):
+        self.answers, self.calls = answers, []
 
     def __call__(self, argv, stdin, timeout):
-        jobs = [json.loads(line) for line in stdin.split("<jobs>\n")[1].split("\n</jobs>")[0].splitlines()]
-        return 0, claude_stdout([{"id": j["id"], "keep": False, "score": 6, "why": "x",
-                                  "mismatches": [self.reasons[j["title"]]]} for j in jobs]), ""
+        jobs = _jobs_sent(stdin)
+        self.calls.append([j["title"] for j in jobs])
+        return 0, claude_stdout([{"id": j["id"], "years_required": None, "keep": True, "score": 5, "why": f"because {j['title']}",
+                                  "mismatches": [], **self.answers.get(j["title"], {})} for j in jobs]), ""
 
 
-def test_a_job_dropped_only_for_years_within_the_limit_is_kept_and_capped(tmp_path):
+def test_a_kept_job_requiring_years_up_to_the_limit_stays_kept_and_ranks_as_5_at_most(tmp_path):
     cfg = _cfg(tmp_path)
-    reasons = {"Software Engineer, New Grad A": "requires 1-3 years of professional experience",
-               "Software Engineer, New Grad B": "requires 3+ years of experience",
-               "Software Engineer, New Grad C": "requires an active Secret clearance"}
-    _add(cfg, [it(k.lower(), title=t, company=k) for k, t in zip("abc", reasons)], "2026-11-04T08:00:00Z")
-    rep = rank.run(cfg, run_date="2026-11-04", runner=Drops(reasons), now=NOW, log=lambda *a: None)
-    assert [(e["company"], e["score"], e["model_score"]) for e in rep["list"]["new"]] == [("a", 5, 6)]
-    assert sorted((c["company"], c["stage"]) for c in rep["cuts"] if c["company"] in "bc") == \
-        [("b", "not kept"), ("c", "not kept")]
+    assert profile.latest(cfg)[1]["filters"]["max_years"] == 2
+    _add(cfg, [it("t", title="AI Engineer, New Grad", company="Twoco"),
+               it("n", title="Software Engineer, New Grad", company="Nonco")], "2026-11-04T08:00:00Z")
+    r = Grader({"AI Engineer, New Grad": {"years_required": 2, "score": 8}, "Software Engineer, New Grad": {"score": 6}})
+    rep = rank.run(cfg, run_date="2026-11-04", runner=r, now=NOW, log=lambda *a: None)
+    new = rep["list"]["new"]
+    assert [(e["company"], e["score"], e.get("model_score")) for e in new] == [("Nonco", 6, None), ("Twoco", 5, 8)]
+    assert new[1]["years_note"] == "Requires 2 years of experience: ranked as 5 at most."
+    again = rank.run(cfg, run_date="2026-11-04", runner=r, now=NOW, log=lambda *a: None)
+    assert len(r.calls) == 1 and again["list"]["new"] == new
+
+
+def test_a_kept_job_requiring_more_years_than_the_limit_is_not_kept_and_says_so_first(tmp_path):
+    cfg = _cfg(tmp_path)
+    _add(cfg, [it("t", title="AI Engineer, New Grad", company="Threeco"),
+               it("c", title="Software Engineer, New Grad", company="Clearco")], "2026-11-04T08:00:00Z")
+    r = Grader({"AI Engineer, New Grad": {"years_required": 3, "score": 8, "mismatches": ["requires 3+ years of backend work"]},
+                "Software Engineer, New Grad": {"keep": False, "mismatches": ["requires an active Secret clearance"]}})
+    rep = rank.run(cfg, run_date="2026-11-04", runner=r, now=NOW, log=lambda *a: None)
+    assert rep["list"]["new"] == [] and rep["not_kept"] == 2
+    assert {c["company"]: (c["stage"], c["reason"]) for c in rep["cuts"]} == {
+        "Threeco": ("not kept", "requires 3 years, more than 2; requires 3+ years of backend work"),
+        "Clearco": ("not kept", "requires an active Secret clearance")}
+
+
+def _store_before_years(path, tmp_path):
+    """A jobs database as it was before migration 006 added scores.years_required."""
+    old = tmp_path / "migrations-before-006"
+    old.mkdir()
+    for f in JobsStore.migrations.glob("*.sql"):
+        if int(f.name.split("_", 1)[0]) < 6:
+            shutil.copy(f, old)
+    return type("StoreBefore006", (JobsStore,), {"migrations": old})(path)
+
+
+def test_an_answer_stored_before_the_grader_read_years_ranks_by_the_descriptions_years(tmp_path):
+    cfg = _cfg(tmp_path)
+    store = _store_before_years(state_path(cfg), tmp_path)
+    with store.transaction():
+        build.apply(store, src(id="simplify-newgrad"),
+                    FakeAdapter({0: [it("y", title="AI Engineer, New Grad", company="Yearco", text=ONE_YEAR)]}),
+                    [rec("{}", fetched_at="2026-11-04T08:00:00Z")], ["r"])
+        posting = store.item("simplify-newgrad", "y")["posting_id"]
+        pid = profile.profile_id(profile.latest(cfg)[1])
+        store.run("INSERT INTO scores VALUES (?,?,'score-old','2026-11-04T09:00:00Z',8,1,'fits','[]','m','v')", (posting, pid))
+    store.close()
+    r = Grader({})
+    rep = rank.run(cfg, run_date="2026-11-04", runner=r, now=NOW, log=lambda *a: None)
+    (e,) = rep["list"]["new"]
+    assert r.calls == [] and (e["score"], e["model_score"]) == (5, 8)
+    assert e["years_note"] == "Requires 1 year of experience: ranked as 5 at most."
+    store = JobsStore(state_path(cfg))
+    assert store.score_for(posting, pid)["years_required"] is None
+    store.close()
+
+
+def test_calibrate_counts_a_kept_job_requiring_too_many_years_as_dropped(tmp_path):
+    from debrief.jobs import calibrate
+    cfg = _cfg(tmp_path)
+    _add(cfg, [it("t", title="AI Engineer, New Grad", company="Threeco")], "2026-11-04T08:00:00Z")
+    rank.run(cfg, run_date="2026-11-04", runner=Grader({"AI Engineer, New Grad": {"years_required": 3}}), now=NOW,
+             log=lambda *a: None)
+    store = JobsStore(state_path(cfg))
+    (posting,), = store.q("SELECT posting_id FROM postings")
+    store.close()
+    path = calibrate.labels_path(cfg)
+    path.parent.mkdir(parents=True)
+    path.write_text(json.dumps({"posting_id": posting, "label": "yes"}) + "\n")
+    out = calibrate.run(cfg, now=NOW)
+    assert out["counts"] == {"wrong drop": 1} and "requires 3 years, more than 2" in out["text"]
 
 
 def test_a_read_job_at_a_small_company_reaches_the_scorer_only_with_the_startup_sign(tmp_path):
