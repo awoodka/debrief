@@ -1341,6 +1341,9 @@ Alex's decisions of 2026-12-07:
 - Staffing firm, recruiting agency and reposter posts are turned down, even when they name the
   employer.
 - Jobs that require a language other than English are turned down.
+- On 12-08: founding, first-engineer and early-engineer roles are kept like any other role, which
+  ends Revision 4's founding rule. Alex wants them and knows some founders. General applications and
+  talent pools are turned down.
 
 What changed:
 - **`filters.never_keep`.** A profile list of kinds of job Alex has ruled out, in his own words. The
@@ -1356,36 +1359,37 @@ What changed:
 - **The keep rules.** Experience that the listing asks for, such as production systems, is a mismatch,
   not a drop. A job is dropped for level only when the listing says it's for experienced people. Job
   sites' employment and level labels give way to the title and the qualifications. A role open only to
-  US citizens fits a US citizen. Anything asked for only as preferred never drops a job. The founding
-  rule of Revision 4 stands, and it applies only to a role the listing calls founding, first engineer
-  or early engineer.
+  US citizens fits a US citizen. Anything asked for only as preferred never drops a job. A founding
+  role is kept like any other, with what it expects named in its mismatches.
 - **Places first among equal scores.** In the list's sort, a job in Alex's places comes before an equally
   scored job elsewhere. No job ranks lower for its place, and none falls under the floor for it.
 - **Rebuild.** `collect._rebuild` migrates the live database before copying its tables, so a rebuild
   run before anything else opens the database after a deploy doesn't fail on the new column.
 
-Measured on a copy of the 12-07 data, by grading the same 813 jobs again under profile v3 with three
-`never_keep` lines (sales, staffing and reposters, other languages):
-- 147 jobs are turned down, against 136. 74 of them match a `never_keep` line, and 15 require more
-  than 2 years. The other 58 fail a rule Alex can't meet, such as an active clearance, a graduate
-  degree, a place he can't work, or a founding role that doesn't welcome new graduates. Jobs turned
-  down for anything but sales, staffing and language fall from 125 to 73.
-- 44 of the 136 jobs turned down on 12-07 are kept now. They include 26 of the 38 dropped for
-  experience with no number of years, 6 dropped for 1 or 2 years, the three Affirm copies labeled
-  Volunteer, and Starbridge. No job is turned down for years within `max_years`. The first wording of
-  this prompt still dropped 7 such jobs, which is why the keep rule now says outright that years never
-  decide it.
-- 55 jobs kept on 12-07 are turned down now. 53 are staffing firms, recruiters, job services or
-  reposters, or sales roles. Two are judgment calls, a founding role and a legal analyst role.
-- The morning list still holds 9 jobs. Two Haystack posts and a Superworq repost of an Affirm job
-  leave. MixRank's Colombia job, a Standout general application and a Liquid AI research role on the
-  watchlist join it.
+Measured on a copy of the 12-07 data, by grading the same 813 jobs again under profile v3 with four
+`never_keep` lines (sales; staffing firms, recruiters, job services, reposters and posts whose real
+employer isn't clear; other languages; general applications):
+- 144 jobs are turned down, against 136. 73 of them match a `never_keep` line, and 14 require more
+  than 2 years. The other 57 fail a rule Alex can't meet, such as an active clearance, a graduate
+  degree or a place he can't work. Jobs turned down for anything but sales, staffing and language
+  fall from 125 to 71.
+- 45 of the 136 jobs turned down on 12-07 are kept now. They include 29 of the 38 dropped for
+  experience with no number of years, 7 dropped for years, the three Affirm copies labeled Volunteer,
+  Starbridge, and 5 of the 9 founding roles. No job is turned down for years within `max_years`. The
+  first wording of this prompt still dropped 7 such jobs, which is why the keep rule now says
+  outright that years never decide it.
+- 53 jobs kept on 12-07 are turned down now. 52 are staffing firms, recruiters, job services,
+  reposters or sales roles. One is a legal analyst role that asks for a law degree.
+- The morning list has 7 jobs, against 9. Two Haystack posts and a Superworq repost of an Affirm job
+  leave. A Liquid AI research role joins the watchlist section, which shows a watched company's jobs
+  at any grade.
 
 The grader isn't consistent with itself. Asked about the same 813 jobs again with the old prompt, it
 kept 22 of its own 136 turn-downs and dropped 35 of its 669 keeps, and 64% of the grades came out the
 same. So about one turn-down in six flips on a second asking. MixRank's Colombia job is one of those
-flips: the old prompt kept it on the second asking too. A code check for a title that names another
-country would catch it for good. Prompt wording alone can't make these calls repeatable.
+flips: an earlier draft of this prompt put it on the list, and so did the old prompt on its second
+asking. Prompt wording alone can't make these calls repeatable, so a rule the grader keeps getting
+wrong belongs in code.
 
 A prompt change alone doesn't ask about stored jobs again. A profile save does, at `max_candidates`
 (200) a night, new jobs first. Saving the `never_keep` lines therefore starts the regrade.
