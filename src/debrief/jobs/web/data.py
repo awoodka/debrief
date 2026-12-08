@@ -69,7 +69,7 @@ def daily_view(store, prof, list_date=None):
     list_date = list_date if list_date in dates else (dates[0] if dates else None)
     from ...site.page import fmt_date
     view = {"date": list_date, "day": fmt_date(list_date) if list_date else "", "dates": dates, "sections": [],
-            "below": [], "below_title": rank.BELOW, "header": None,
+            "below": [], "below_title": rank.BELOW, "turned_down": [], "header": None,
             "coverage": summary_line(store, list_date) if list_date else None}
     if not list_date:
         return view
@@ -82,6 +82,9 @@ def daily_view(store, prof, list_date=None):
             view["sections"].append({"key": key, "title": title, "cards": cards,
                                      "note": rank.NOTES.get(key)})
     view["below"] = [card(store, prof, c, tracked) for c in rank.below(report)]
+    view["turned_down"] = [card(store, prof, {**c, "also": [{**o, "url": (store.posting(o["posting_id"]) or {}).get("url")}
+                                                           for o in c["also"]]}, tracked)
+                           for c in rank.turned_down(report)]
     view["header"] = {"counts": rank.header(report), "version": (report.get("profile") or {}).get("version"),
                       "status": report.get("status")}
     return view
