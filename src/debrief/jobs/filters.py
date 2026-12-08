@@ -11,7 +11,8 @@ that fails names the stage:
               at all, or only a count such as Workday's "3 Locations", passes too: the model sees
               it); with filters.locations.other_us, any other place in the US too (area OTHER_US,
               ranked lower by rank.py); and not placed abroad by the job's own board (board_country
-              from the describe step), whatever a list says
+              from the describe step), whatever a list says; and not placed abroad by its title
+              ("Junior Software Engineer (Brazil)") unless a location is a US town with its state
   age         published (or, failing that, first seen) within max_age_days
   level       new_grad_only: the title names no level above entry ("Engineer II"), and some sign
               says the job is for new grads (new_grad_sign)
@@ -34,7 +35,7 @@ import re
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta
 
-from .items import METROS, company_norm, early_career, says_new_grad, site_of
+from .items import METROS, _fold, company_norm, early_career, says_new_grad, site_of
 
 
 @dataclass
@@ -197,6 +198,47 @@ def board_abroad(data):
     return None if " ".join(words(country)) in US_COUNTRY else country
 
 
+# Left out since a title may mean the US place: Georgia, Jersey, England (New England), Britain (New Britain, CT),
+# Jamaica (Queens), Jordan (South Jordan, UT), Holland (MI), Lebanon (TN), Malta (NY), Panama (City, FL), Samoa.
+ABROAD = {" ".join(words(_fold(name))): name for name in (
+    "Afghanistan", "Albania", "Algeria", "Andorra", "Angola", "Antigua and Barbuda", "Argentina", "Armenia", "Australia",
+    "Austria", "Azerbaijan", "Bahamas", "Bahrain", "Bangladesh", "Barbados", "Belarus", "Belgium", "Belize", "Benin",
+    "Bhutan", "Bolivia", "Bosnia", "Botswana", "Brazil", "Brasil", "Brunei", "Bulgaria", "Burkina Faso", "Burundi",
+    "Cabo Verde", "Cape Verde", "Cambodia", "Cameroon", "Canada", "Central African Republic", "Chad", "Chile", "China",
+    "Colombia", "Comoros", "Congo", "Costa Rica", "Ivory Coast", "Croatia", "Cuba", "Cyprus", "Czechia", "Czech Republic",
+    "Denmark", "Djibouti", "Dominica", "Dominican Republic", "Ecuador", "Egypt", "El Salvador", "Eritrea", "Estonia",
+    "Eswatini", "Ethiopia", "Fiji", "Finland", "France", "Gabon", "Gambia", "Germany", "Ghana", "Greece", "Grenada",
+    "Guatemala", "Guinea", "Papua New Guinea", "Guyana", "Haiti", "Honduras", "Hong Kong", "Hungary", "Iceland", "India",
+    "Indonesia", "Iran", "Iraq", "Ireland", "Northern Ireland", "Israel", "Italy", "Japan", "Kazakhstan", "Kenya",
+    "Kiribati", "Korea", "South Korea", "North Korea", "Kosovo", "Kuwait", "Kyrgyzstan", "Laos", "Latvia", "Lesotho",
+    "Liberia", "Libya", "Liechtenstein", "Lithuania", "Luxembourg", "Macau", "Madagascar", "Malawi", "Malaysia",
+    "Maldives", "Mali", "Marshall Islands", "Mauritania", "Mauritius", "Mexico", "Micronesia", "Moldova", "Monaco",
+    "Mongolia", "Montenegro", "Morocco", "Mozambique", "Myanmar", "Namibia", "Nauru", "Nepal", "Netherlands",
+    "New Zealand", "Nicaragua", "Niger", "Nigeria", "North Macedonia", "Norway", "Oman", "Pakistan", "Palau",
+    "Palestine", "Paraguay", "Peru", "Philippines", "Poland", "Portugal", "Qatar", "Romania", "Russia", "Rwanda",
+    "Saint Lucia", "Saudi Arabia", "Scotland", "Senegal", "Serbia", "Seychelles", "Sierra Leone", "Singapore",
+    "Slovakia", "Slovenia", "Solomon Islands", "Somalia", "South Africa", "Spain", "Sri Lanka", "Sudan", "South Sudan",
+    "Suriname", "Sweden", "Switzerland", "Syria", "Taiwan", "Tajikistan", "Tanzania", "Thailand", "Timor-Leste", "Togo",
+    "Tonga", "Trinidad and Tobago", "Tunisia", "Turkey", "Türkiye", "Turkmenistan", "Tuvalu", "Uganda", "Ukraine", "UAE",
+    "United Arab Emirates", "UK", "United Kingdom", "Great Britain", "Uruguay", "Uzbekistan", "Vanuatu", "Venezuela",
+    "Vietnam", "Wales", "Yemen", "Zambia", "Zimbabwe",
+    "LATAM", "Latin America", "South America", "Central America", "EMEA", "APAC", "APJ", "JAPAC", "ANZ", "Asia",
+    "Oceania", "Europe", "EU", "Nordics", "Scandinavia", "Benelux", "DACH", "Iberia", "UKI", "CEE", "Africa",
+    "Middle East", "MENA", "MEA")}
+US_TITLE = US_COUNTRY | {"north america", "americas", "amer"} | set(STATES) | set(METROS) | set(METROS.values())
+
+
+def title_abroad(title):
+    """The place outside the US a job title names ("Junior Software Engineer Remote, Colombia" -> Colombia), or
+    None when it names none or names the US too. A state or a metro in METROS counts as the US, so "New Mexico" is
+    not Mexico and "San Francisco or Melbourne, Australia" is not Australia."""
+    hay = f" {' '.join(words(_fold(title)))} "
+    if any(f" {us} " in hay for us in US_TITLE):
+        return None
+    named = [p for p in ABROAD if f" {p} " in hay]
+    return ABROAD[min(named, key=lambda p: (hay.index(f" {p} "), -len(p)))] if named else None
+
+
 PLACE_COUNT = re.compile(r"\s*\d+\s+locations?\s*", re.I)        # Workday's "3 Locations": the places are elsewhere
 
 
@@ -215,6 +257,12 @@ def us_places(locations):
     """The locations that name a place in the US and don't say remote ("Atlanta, GA", "Hybrid - Austin, TX")."""
     return [loc for loc in locations or () if not any("remote" in words(r) for r in _pieces(loc))
             and any(_us(r) for r in _pieces(loc))]
+
+
+def us_town(locations):
+    """Whether a location names a town in the US with its state ("Bastrop, TX"). "United States", "Texas" or
+    "Anywhere" doesn't, nor does a bare "Cambridge": Ashby's UK jobs list it next to "United Kingdom"."""
+    return any(_us(raw) and _city_state(raw)[1] for loc in locations or () for raw in _pieces(loc))
 
 
 def place_fit(locations, profile, remote_flag=None):
@@ -512,6 +560,11 @@ def check(posting, profile, now, text=None, listed_early=False, listed_trusted=F
     abroad = board_abroad(d)
     if abroad:
         return Verdict(False, "place", f"its own job board places it in {abroad}", facts)
+    abroad = title_abroad(posting["title"])
+    # A US town outranks the title, which often names the market a US job serves ("Customer Success Manager,
+    # Africa" in Bastrop, TX). "United States", "Remote" or nothing doesn't: MixRank's Colombia job said "United States".
+    if abroad and not us_town(posting.get("locations")):
+        return Verdict(False, "place", f"its title places it in {abroad}", facts)
     area, why = place_fit(posting.get("locations") or [], profile, d.get("remote"))
     if area is None:
         return Verdict(False, "place", why, facts)
