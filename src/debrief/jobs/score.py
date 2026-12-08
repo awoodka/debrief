@@ -83,7 +83,7 @@ def profile_view(profile):
                         "other_us_places_ok": bool(f["locations"].get("other_us")),
                         "max_years_experience": f["max_years"], "work_authorization": f["work_authorization"],
                         "clearance": f["clearance"], "full_time_only": f["full_time_only"],
-                        "new_grad_only": f["new_grad_only"]},
+                        "new_grad_only": f["new_grad_only"], "never_keep": f.get("never_keep", [])},
     }
     if profile.get("resume"):
         view["resume"] = profile["resume"]

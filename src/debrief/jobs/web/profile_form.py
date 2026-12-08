@@ -612,10 +612,11 @@ def _looking(doc):
 def _keep(doc):
     f = doc["filters"]
     pay = f"{_money(f['min_hourly_pay'])} an hour or more" if f["min_hourly_pay"] else "Any pay"
-    hosts = f.get("unconfirmed_hosts")
+    hosts, kinds = f.get("unconfirmed_hosts"), f.get("never_keep")
     return _dots(pay, f"last {f['max_age_days']} days", f"up to {_noun(f['max_years'], 'year')}",
                  "full-time" if f["full_time_only"] else "", "new grad" if f["new_grad_only"] else "",
-                 _noun(len(f["blocklist"]), "company") + " hidden", f"jobs only on {_and(hosts)} wait" if hosts else "")
+                 _noun(len(f["blocklist"]), "company") + " hidden", f"jobs only on {_and(hosts)} wait" if hosts else "",
+                 f"{_noun(len(kinds), 'kind')} of job turned down" if kinds else "")
 
 
 def _daily(doc):
@@ -751,6 +752,10 @@ TABLE = (
               "One per line, like linkedin.com. A job found only on these sites isn't scored or listed until it turns up "
               "somewhere else, such as the company's own job board. Leave blank to score them all.",
               blank=MISSING, noun="site", messages={"pattern": "Type just the site, like linkedin.com."}),
+        Lines("filters.never_keep", "Jobs to turn down",
+              "One kind of job per line, in plain words. The grader turns these down even when you could get them, "
+              "for example: sales roles, including pre-sales and sales engineering.",
+              blank=MISSING, noun="kind of job"),
     )),
     Group("daily", "Your daily list", SEARCH, _daily, fields=(
         Number("ranking.min_score", "Lowest score on the list",
@@ -1047,6 +1052,7 @@ KEYWORD_WORDING = {
     "minLength": "Can't be blank.",
     "maxLength": "Too long: at most {limit:,} characters.",
     "minItems": "Add at least one.",
+    "maxItems": "Too many: at most {limit}.",
     "minProperties": "Add at least one.",
     "uniqueItems": "Something here is listed twice.",
     "enum": "Pick one of the options.",

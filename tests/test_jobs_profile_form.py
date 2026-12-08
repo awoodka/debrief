@@ -394,6 +394,32 @@ def test_a_url_in_sites_that_dont_count_alone_is_refused_in_plain_words(site):
     assert "Type just the site, like linkedin.com." in box
 
 
+def test_jobs_to_turn_down_save_from_the_page_and_clear(site):
+    cfg, client, _ = site
+    page = client.get("/profile").text
+    assert '<label for="i-filters-never_keep">Jobs to turn down</label>' in page
+    assert "turned down" not in page.split('id="keep">')[1].split("</summary>")[0]
+    v, before = profile.latest(cfg)
+    kinds = ["Sales roles, including pre-sales and sales engineering", "Recruiting agencies"]
+    r = _post(client, {**_form(client), "filters.never_keep": "\r\n".join(kinds)}, action="save")
+    assert r.status_code == 303 and profile.latest(cfg) == (v + 1, {**before, "filters": {**before["filters"], "never_keep": kinds}})
+    page = client.get("/profile").text
+    assert "2 kinds of job turned down" in page and "Recruiting agencies</textarea>" in page
+    r = _post(client, {**_form(client), "filters.never_keep": ""}, action="save")
+    assert r.status_code == 303 and profile.latest(cfg)[1] == before
+
+
+@pytest.mark.parametrize("typed,said", [("x" * 301, "Too long: at most 300 characters."),
+                                        ("\n".join(f"Kind {n}" for n in range(21)), "Too many: at most 20.")], ids=["long", "many"])
+def test_too_long_or_too_many_jobs_to_turn_down_are_refused_in_plain_words(site, typed, said):
+    cfg, client, _ = site
+    v, _ = profile.latest(cfg)
+    r = _post(client, {**_form(client), "filters.never_keep": typed}, action="save")
+    assert r.status_code == 400 and profile.latest(cfg)[0] == v
+    box = r.text.split('<label for="i-filters-never_keep">')[1].split('class="hint"')[0]
+    assert said in box
+
+
 def test_check_says_so_and_writes_nothing_and_a_failed_check_is_not_called_a_failed_save(site):
     cfg, client, _ = site
     v, _ = profile.latest(cfg)
@@ -696,7 +722,7 @@ FULL = doc(ranking={"threshold": 40, "max_candidates": 150, "top_n": 30, "per_co
            filters__locations__other_us=False,
            companies=[{"name": "Acme", "board": "greenhouse:acme", "note": "n", "kind": "large"}, {"name": "Globex"}],
            resume="Alex Example\nBS Computer Science, Example U",
-           filters__blocklist=["Initrode"], filters__unconfirmed_hosts=["linkedin.com"],
+           filters__blocklist=["Initrode"], filters__unconfirmed_hosts=["linkedin.com"], filters__never_keep=["Sales roles"],
            position_types=[{"name": "A", "titles": ["a", "b"]}, {"name": "B", "titles": ["c"]}])
 
 

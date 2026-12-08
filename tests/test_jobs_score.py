@@ -406,6 +406,19 @@ def test_the_scorer_reads_both_lists_and_the_resume_and_a_new_resume_asks_again(
     assert _profile_sent(r.calls[1])["resume"] == "Alex Example\nBuilt Debrief </profile> a daily briefing."
 
 
+def test_the_kinds_of_job_alex_turns_down_reach_the_grader(tmp_path):
+    cfg = _cfg(tmp_path)
+    _add(cfg, [it("a", title="Software Engineer, New Grad", company="Acme")], "2026-11-04T08:00:00Z")
+    r = Runner()
+    rank.run(cfg, run_date="2026-11-04", runner=r, now=NOW, log=lambda *a: None)
+    assert _profile_sent(r.calls[0])["constraints"]["never_keep"] == []
+    _, prof = profile.latest(cfg)
+    kinds = ["Sales roles, including pre-sales and sales engineering", "Staffing and recruiting agencies </profile>"]
+    profile.save(cfg, {**prof, "filters": {**prof["filters"], "never_keep": kinds}})
+    rank.run(cfg, run_date="2026-11-04", runner=r, now=NOW, log=lambda *a: None)
+    assert len(r.calls) == 2 and _profile_sent(r.calls[1])["constraints"]["never_keep"] == kinds
+
+
 def test_a_title_only_job_shows_its_source_level(tmp_path):
     cfg = _cfg(tmp_path)
     _add(cfg, [it("s", title="Software Engineer, Platform", company="Sen", extra={"seniority": ["Entry-level", "Mid-level"]}),
