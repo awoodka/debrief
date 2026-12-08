@@ -473,3 +473,28 @@ def test_small_company_reads_the_size_labels_sources_give():
     assert not filters.small_company("5,001+ people, public")
     assert not filters.small_company("series b")
     assert not filters.small_company(None)
+
+
+# ------------------------------------------------ 12-08: a title that names only a place outside the US
+
+@pytest.mark.parametrize("title,locations,place", [
+    ("Junior Software Engineer Remote, Colombia", ["United States"], "Colombia"),
+    ("Junior Software Engineer (Argentina)", ["Remote"], "Argentina"),
+    ("Software Engineer - LATAM", [], "LATAM"),
+    ("Software Engineer - México", ["Remote"], "Mexico"),
+    ("Software Engineer - Remote (US or Canada)", ["Remote"], None),
+    ("Software Engineer", ["Remote"], None),
+    ("Software Engineer - Georgia", ["Remote"], None),
+    ("Software Engineer - New Mexico", ["Remote"], None),
+    ("Software Engineer | San Francisco or Melbourne, Australia", ["San Francisco or Melbourne, Australia"], None),
+])
+def test_a_title_that_names_only_a_place_outside_the_us_is_cut_at_place(title, locations, place):
+    v = filters.check(job(title=title, locations=locations), PROFILE, NOW)
+    assert (v.ok, v.stage, v.reason) == ((False, "place", f"its title places it in {place}") if place else (True, "", ""))
+
+
+def test_only_a_us_town_with_its_state_outranks_the_title():
+    assert stage(title="Software Engineer, LATAM Payments", locations=["New York, NY"]) == "ok"
+    assert filters.check(job(title="Software Engineer, Africa", locations=["Bastrop, TX"]), OTHER_US, NOW).ok
+    assert stage(title="Software Engineer, LATAM Payments", locations=["NYC"]) == "place"
+    assert filters.check(job(title="Software Engineer, Africa", locations=["United States"]), OTHER_US, NOW).stage == "place"
