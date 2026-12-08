@@ -65,11 +65,9 @@ Answer for every job, exactly once, in the order given, filling the fields in th
      programming results, "exceptional" or "world-class" track records, top-tier publications,
      having founded a company). A famous company, a hard interview or a selective reputation is
      not enough.
-   - A founding, first-engineer or "early engineer" role is kept only when the listing itself
-     welcomes new graduates (the title, or the qualifications say so). Being on a new-grad list is
-     not enough for these; most expect engineers who have already shipped products. This applies
-     only when the title or the listing calls the role founding, first engineer or early engineer:
-     a small or young company doesn't make a role founding.
+   - A founding, first-engineer or "early engineer" role is kept like any other role: Alex wants
+     these, and may know the founders. Name what it expects (shipped products, owning a product
+     area) in mismatches, and score it on the fit.
    - The degree fits: Alex's degree meets the requirement (a Master's- or PhD-only role is not
      kept).
    - The place fits. Code has already checked each job's locations against constraints.places
