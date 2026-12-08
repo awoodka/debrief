@@ -761,6 +761,18 @@ def test_a_zero_penalty_ranks_a_job_outside_the_places_as_the_model_scored_it(tm
     assert e["score"] == 8 and rank.score_notes(e) == [] and "model_score" not in e
 
 
+def test_a_job_in_your_places_ranks_before_one_elsewhere_with_the_same_score(tmp_path):
+    cfg = _cfg(tmp_path)
+    _other_us(cfg)
+    _add(cfg, [it("a", title="AI Engineer, New Grad", company="Atlco", locations=("Atlanta, GA",)),
+               it("n", title="Software Engineer, Platform", company="Nyco", locations=("New York, NY",))],
+         "2026-11-04T08:00:00Z")
+    rep = rank.run(cfg, run_date="2026-11-04", runner=ByTitle({"AI Engineer, New Grad": 8, "Software Engineer, Platform": 6}),
+                   now=NOW, log=lambda *a: None)
+    new = rep["list"]["new"]
+    assert [(e["company"], e["score"]) for e in new] == [("Nyco", 6), ("Atlco", 6)] and new[0]["points"] < new[1]["points"]
+
+
 def test_a_job_requiring_a_year_ranks_below_one_that_doesnt_with_the_same_score(tmp_path):
     cfg = _cfg(tmp_path)
     _add(cfg, [it("y", title="Software Engineer, New Grad", company="Yearco", text=ONE_YEAR),

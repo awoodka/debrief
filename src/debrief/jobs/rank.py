@@ -16,8 +16,9 @@
 4. The scoring call (score.py) for those jobs, in chunks of score.chunk_size. If it fails, the jobs
    it didn't answer wait below the list as "not scored" and the cursor stays put, so the next run
    asks again and they are still new.
-5. The list: kept jobs by score plus ranking.fresh_bonus for recently posted ones (ties: score, no
-   required years before some, a read description before none, points, newest, id). A job kept only
+5. The list: kept jobs by score plus ranking.fresh_bonus for recently posted ones (ties: score, in
+   Alex's places before elsewhere, no required years before some, a read description before none,
+   points, newest, id). A job kept only
    by filters.locations.other_us (in the US, outside every area) ranks, lists and shows as if it scored
    ranking.other_us_penalty less, and one whose description requires 1+ years of experience
    (filters.min_years) as if it scored at most YEARS_CAP (adjusted); its entry keeps the model's own
@@ -188,6 +189,7 @@ def _pass(cfg, mode, run_date, no_cap, dry_run, runner, now, log, since=None, na
     # 5. the list
     sent_ids = {x[0]["posting_id"] for x in sent}
     unread = {p["posting_id"] for p, _, _, text, *_ in passed if not text}
+    elsewhere = {p["posting_id"] for p, *_, facts in passed if facts.get("outside")}
     kept, not_kept = [], []
     for p, pts, _, _, _, facts in passed:
         a = answers.get(p["posting_id"])
@@ -207,8 +209,8 @@ def _pass(cfg, mode, run_date, no_cap, dry_run, runner, now, log, since=None, na
         p, pts, a = x
         sc = a["score"] if a else 0
         bonus = fresh_bonus(p, prof, started) if a else 0
-        return (-(sc + bonus), -sc, bool(a and a.get("years")), p["posting_id"] in unread, -pts, -prescore._ts(posted(p)),
-                p["posting_id"])
+        return (-(sc + bonus), -sc, p["posting_id"] in elsewhere, bool(a and a.get("years")), p["posting_id"] in unread, -pts,
+                -prescore._ts(posted(p)), p["posting_id"])
     kept.sort(key=order)
     groups = collapse(kept)
     if daily:

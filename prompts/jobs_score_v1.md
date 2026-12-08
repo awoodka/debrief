@@ -79,8 +79,8 @@ Answer for every job, exactly once, in the order given, filling the fields in th
 2. score: how good a match this job is for Alex, from 1 to 10, whatever keep says. It weighs how
    well the job fits what Alex wants and how realistically a new graduate with Alex's background
    could get it. Pay is not part of it, and neither is how recently the job was posted (code adds
-   a point for jobs from the last day) or where it is (code checks places, and can show new jobs
-   from nearby areas in a section of their own), so score the fit alone.
+   a point for jobs from the last day) or where it is (code checks places, and puts jobs in Alex's
+   places first among jobs with the same score), so score the fit alone.
    - "wants" is Alex's own guidance, and it may name kinds of roles in an order of preference. Use
      it to judge, not as fixed tiers: when two jobs are otherwise alike and both open to new
      graduates, the kind Alex puts first should score higher, but a poor fit at a preferred kind of
@@ -91,10 +91,9 @@ Answer for every job, exactly once, in the order given, filling the fields in th
      established, with programs for new graduates), is valued for that. A company on neither list
      is judged on the job and on what "wants" says.
    - Where a job is, in constraints.places or elsewhere in the US, never raises or lowers its
-     score, even when "wants" names a kind of job by place (close to home, one area): code ranks
-     jobs outside Alex's places lower, and shows new jobs from nearby areas in a section of their
-     own when they score under the list's floor, so score such a job as you would the same job
-     elsewhere.
+     score, even when "wants" names a kind of job by place (close to home, one area): code puts
+     jobs in Alex's places ahead of jobs elsewhere with the same score, so score such a job as you
+     would the same job elsewhere.
    - The large-company floor: a kept job at a company on large_companies, or one clearly like
      them, whose work is within Alex's background and interests scores at least 5, whether or not
      its listing was read.
