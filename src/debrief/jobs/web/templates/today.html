@@ -23,4 +23,17 @@
   {% for c in view.below %}{{ card(c, back) }}{% endfor %}
 </details>
 {% endif %}
+{% if view.turned_down %}
+<details>
+  <summary>Turned down by the grader ({{ view.turned_down|length }})</summary>
+  <table>
+    {% for c in view.turned_down %}
+    <tr><td><span class="score">{{ c.score }}</span></td>
+      <td>{% if c.url %}<a href="{{ c.url }}" target="_blank" rel="noopener noreferrer">{{ c.title }}</a>{% else %}{{ c.title }}{% endif %} · {{ c.company }}
+        {% for o in c.also %}<p class="also">Also listed as <a href="{{ o.url }}" target="_blank" rel="noopener noreferrer">{{ o.title }}</a></p>{% endfor %}</td>
+      <td>{{ c.reason }}</td></tr>
+    {% endfor %}
+  </table>
+</details>
+{% endif %}
 {% endblock %}

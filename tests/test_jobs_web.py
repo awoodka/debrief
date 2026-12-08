@@ -2,6 +2,7 @@
 profile and watchlist edits, and the guards (same-site forms only, no writes during a rebuild,
 nothing but http(s) links, everything escaped, no scripts)."""
 import json
+import re
 import time
 from urllib.parse import urlencode
 
@@ -20,7 +21,7 @@ from debrief.jobs.web.app import create_app
 from debrief.jobs.web.auth import AccessVerifier
 from browser_form import browser_submit
 from test_jobs_coverage import _sample, job
-from test_jobs_score import NOW, ByTitle, _add, _cfg, _other_us
+from test_jobs_score import NOW, ByTitle, Grader, _add, _cfg, _other_us
 from test_jobs_collect import it
 
 TEAM, AUD = "testteam", "aud-123"
@@ -165,6 +166,35 @@ def test_the_nearby_section_follows_the_list_with_its_note(tmp_path):
     assert "Listed" in new and "Near" not in new
     assert str(escape(rank.NOTES["nearby"])) in nearby and "Software Engineer, New Grad" in nearby
     assert "1 new tonight · 1 nearby · 0 below" in body
+
+
+def test_the_jobs_the_grader_turned_down_follow_the_kept_ones_folded_best_score_first_with_why(tmp_path):
+    cfg = _cfg(tmp_path, top_n=1)
+    _add(cfg, [it("k", title="AI Engineer, New Grad", company="Keepco"),
+               it("b", title="Software Engineer I", company="Belowco"),
+               it("t", title="Software Engineer, New Grad", company="Threeco", url="https://jobs.example/threeco"),
+               it("c1", title="New Grad: Software Engineer", company="Clearco", url="https://jobs.example/clearco/1"),
+               it("c2", title="Software Engineer, New Grad 2027", company="Clearco", locations=("NYC",),
+                  url="https://jobs.example/clearco/2")], "2026-11-04T08:00:00Z")
+    clearance = {"keep": False, "mismatches": ["requires an active Secret clearance"]}
+    rank.run(cfg, run_date="2026-11-04", now=NOW, log=lambda *a: None,
+             runner=Grader({"AI Engineer, New Grad": {"score": 8}, "Software Engineer, New Grad": {"years_required": 3, "score": 7},
+                            "New Grad: Software Engineer": {**clearance, "score": 4},
+                            "Software Engineer, New Grad 2027": {**clearance, "score": 3}}))
+    body = _watch_client(cfg, Certs([JWK])).get("/").text
+    kept, turned_down = re.split(r"<details>\s*<summary>Turned down by the grader \(2\)</summary>", body)
+    assert rank.BELOW in kept and "Belowco" in kept and "Threeco" not in kept and "Clearco" not in kept
+    assert (turned_down.index("Threeco") < turned_down.index("requires 3 years, more than 2")
+            < turned_down.index("Clearco") < turned_down.index("requires an active Secret clearance"))
+    assert '<span class="score">7</span>' in turned_down and '<span class="score">4</span>' in turned_down
+    assert 'href="https://jobs.example/threeco"' in turned_down and 'href="https://jobs.example/clearco/1"' in turned_down
+    assert 'href="https://jobs.example/clearco/2"' in turned_down and '<span class="score">3</span>' not in turned_down
+
+
+def test_a_night_the_grader_kept_every_job_has_no_turned_down_section(site):
+    _, client, _ = site
+    body = client.get("/").text
+    assert rank.BELOW in body and "Turned down" not in body
 
 
 def test_catchup_and_coverage_and_unknown_pages(site):

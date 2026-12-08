@@ -434,6 +434,13 @@ def below(report):
     return sorted((c for c in report.get("cuts") or [] if c["stage"] in REASONS), key=lambda c: -(c.get("score") or 0))
 
 
+def turned_down(report):
+    """The jobs the model didn't keep ("not kept"), best score first (ties: the report's order).
+    Copies of one job (collapse) are one entry, the best-scored, with the others' cuts in "also"."""
+    cuts = sorted((c for c in report.get("cuts") or [] if c["stage"] == "not kept"), key=lambda c: -(c.get("score") or 0))
+    return [{**lead, "also": [o for (o,) in same]} for (lead,), same in collapse([(c,) for c in cuts])]
+
+
 def _cut(p, stage, reason, points=None, a=None):
     out = {"posting_id": p["posting_id"], "company": p["company"], "title": p["title"], "stage": stage,
            "reason": reason}
