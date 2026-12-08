@@ -612,9 +612,10 @@ def _looking(doc):
 def _keep(doc):
     f = doc["filters"]
     pay = f"{_money(f['min_hourly_pay'])} an hour or more" if f["min_hourly_pay"] else "Any pay"
+    hosts = f.get("unconfirmed_hosts")
     return _dots(pay, f"last {f['max_age_days']} days", f"up to {_noun(f['max_years'], 'year')}",
                  "full-time" if f["full_time_only"] else "", "new grad" if f["new_grad_only"] else "",
-                 _noun(len(f["blocklist"]), "company") + " hidden")
+                 _noun(len(f["blocklist"]), "company") + " hidden", f"jobs only on {_and(hosts)} wait" if hosts else "")
 
 
 def _daily(doc):
@@ -746,6 +747,10 @@ TABLE = (
         Toggle("filters.full_time_only", "Full-time only", "Drops jobs a source marks part-time, contract, temporary or internship."),
         Toggle("filters.new_grad_only", "New grad only", "Keeps only jobs with a sign they're for new grads."),
         Lines("filters.blocklist", "Companies to hide", "One per line. These never appear on your list.", noun="company"),
+        Lines("filters.unconfirmed_hosts", "Sites that don't count alone",
+              "One per line, like linkedin.com. A job found only on these sites isn't scored or listed until it turns up "
+              "somewhere else, such as the company's own job board. Leave blank to score them all.",
+              blank=MISSING, noun="site", messages={"pattern": "Type just the site, like linkedin.com."}),
     )),
     Group("daily", "Your daily list", SEARCH, _daily, fields=(
         Number("ranking.min_score", "Lowest score on the list",

@@ -1247,3 +1247,70 @@ Verified on a copy of 11-23 (the pre-run snapshot, collected live at 09:20 to 13
 of them found only by `linkedin-search`, including Bitdeer's AI and cloud infrastructure fresh-grad role,
 Hippocratic AI's forward deployment residency, TikTok's ML graduate role and Legora's junior forward
 deployed role; 200 asked, 95 kept, $0.74 at list price on this first night. 991 tests pass.
+
+## Revision 11 (2026-12-07): a job known only from LinkedIn waits for a listing elsewhere
+
+Alex wants every job graded on the site to have a listing he can trust. LinkedIn's copies are often
+reposts under a fresh date, or wrong, or misleading, and LinkedIn's public page hides the company's apply
+link, so Alex can't check a job known only from LinkedIn. His decisions of 2026-12-07:
+- Jobs outside his areas aren't ranked lower. His areas still come first through `wants`.
+- The jobs kept below the list are at most a week old.
+- Workday counts as an official listing, with Ashby, Dover, and Greenhouse.
+- Staffing posts are hidden.
+- A job isn't sent to the scoring call until it has a listing other than LinkedIn.
+- The link to trust most is the company's site, then Ashby, Dover, or Workday, then jobright, then
+  LinkedIn and the rest.
+
+What changed:
+- **Profile v4 and v5, no code.** v4 lowers `ranking.other_us_penalty` from 2 to 0 and
+  `filters.max_age_days` from 30 to 7. v5's `wants` ends "...sales, and any posting from a staffing firm,
+  recruiting agency or job reposter, even one that names the company it hires for." Every staffing firm
+  seen so far came only from LinkedIn, so the blocklist is unchanged. Both versions apply from the
+  2026-12-08 03:00 run. Each changes the profile id, so the scoring run asks about the pool again, 200
+  jobs a night, new jobs first.
+- **Link order.** Every aggregator page used to share one tier in `build.link_rank`, and the newest one
+  won, so a LinkedIn repost under a fresh date took the link from jobright's copy. Now jobright's page
+  comes first, every other aggregator next, and LinkedIn's page last. Within a tier the newest open
+  listing still wins. On a copy of the 12-07 data, 22 open postings get a new link, 20 of them off
+  LinkedIn. The tiers above the aggregators are unchanged. Alex put the company's site first, but a
+  job-board page still beats another page on the company's site, since both are the company's own
+  listing. The Workday decision needed no code. Workday job pages already rank with Greenhouse, Lever,
+  and Ashby pages, and a Dover page ranks as a page on the company's site.
+- **The hold.** The profile setting `filters.unconfirmed_hosts` lists the sites whose copy of a job isn't
+  enough alone. It is empty by default. `filters.unconfirmed` holds a job whose every open listing is on
+  those sites. `rank._pass` cuts a held job after the filters, at stage "unconfirmed" with the reason
+  "only on linkedin.com: no listing elsewhere yet". The job stays in the pool, neither scored nor listed,
+  until an open listing elsewhere releases it. A board-finder listing counts. The settings page has a
+  "Sites that don't count alone" box, and the "Which jobs to keep" summary says "jobs only on
+  linkedin.com wait". Nothing is held until Alex saves `["linkedin.com"]` there. That save changes the
+  profile id too, so the pool is asked again.
+- **No page read for a held job.** The board finder looks only at open postings with no description and
+  no job-board id. If describe read LinkedIn's guest page, the job would get a description and the finder
+  would stop looking for it, and that page can't confirm the job anyway. So describe reads no aggregator
+  page for a held job. The finder runs in the nightly collect before scoring, so a job it finds the night
+  the job first appears can still make that night's list.
+- **Known gap.** A job known only from LinkedIn that got a description on an earlier night is no longer a
+  finder target, so it stays held until a list source carries it. So does a job at a company with no
+  board in the board directory. A job released after its first night isn't one of tonight's jobs, so it
+  goes below the list, not into "new". A board that answered without the job isn't asked again for
+  `retry_days` (14), longer than the 7 days a job is kept.
+
+By 12-07 the board finder had found 105 company listings, and 83 of them joined a posting that also has
+a LinkedIn listing, so a found listing does release a held job.
+
+Measured with a dry run of the 12-07 scoring on a copy of the data, profile v5 against v5 plus
+`["linkedin.com"]`:
+- 125 of the 332 jobs that pass the filters are held (20 new, 105 carried over).
+- The scoring call gets 0 LinkedIn-only jobs, against 75 of the 200 under v5.
+- 6 of the 8 jobs in 12-07's "new" are LinkedIn-only today.
+- describe's LinkedIn page reads fall from 40 a night to at most 2.
+- The finder can look for 10 of the 125 held jobs. 83 already have a description from LinkedIn's page.
+  Those age out within the 7 days, and new jobs no longer get one. The other 32 are at companies with no
+  board in the directory, or at Amazon, which the finder skips.
+- The listing lookup adds about 6 ms to a 3 s pass.
+
+Follow-ups, not started:
+- a finder that looks for every held job and finds boards for companies not in the directory;
+- Workday's 429s at the 03:00 run;
+- company aliases;
+- the metro-name merge in `items.place_tokens`.

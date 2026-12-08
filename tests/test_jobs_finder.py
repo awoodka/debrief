@@ -6,7 +6,7 @@ import json
 from datetime import datetime, timedelta, timezone
 
 from debrief.http import Fetched
-from debrief.jobs import boards, build, collect, items
+from debrief.jobs import boards, build, collect, filters, items, profile
 from debrief.jobs.adapters import finder
 from debrief.jobs.adapters.lists import _cells, _links, _text
 from debrief.jobs.store import JobsStore, state_path
@@ -116,7 +116,6 @@ NIGHTS = []
 def _night(cfg, store, client, when):
     """One run of the finder alone; returns its report entry (run id: run-<when>-<n>)."""
     source = next(s for s in cfg.sources if s.id == build.FINDER)
-    from debrief.jobs import profile
     _, prof = profile.latest(cfg)
     NIGHTS.append(f"run-{when}-{len(NIGHTS)}")
     return collect.collect_source(cfg, store, client, source, NIGHTS[-1], when[:10], datetime.now(timezone.utc),
@@ -171,6 +170,27 @@ def test_a_night_finds_the_job_links_it_and_the_list_still_closes_it(tmp_path, m
     _list(s, [it("b", title="Software Engineer I", company="Globex", url=jr.format(2), scope="list"),
               it("c", title="Product Manager", url=jr.format(3), scope="list")], _iso(datetime.now(timezone.utc)))
     assert s.posting(acme)["closed_at"] is not None and s.posting(globex)["closed_at"] is None
+    s.close()
+
+
+def test_the_finder_looks_for_a_job_only_on_linkedin_and_its_find_confirms_it(tmp_path, monkeypatch):
+    cfg = _cfg(tmp_path, monkeypatch, {build.FINDER})
+    prof = profile.latest(cfg)[1]
+    prof["filters"]["unconfirmed_hosts"] = ["linkedin.com"]
+    profile.save(cfg, prof)
+    s = JobsStore(state_path(cfg))
+    earlier = _iso(datetime.now(timezone.utc) - timedelta(hours=1))
+    with s.transaction():
+        s.save_directory("ashby:acme", "Acme", "acme", "universe", earlier)
+    _list(s, [it("linkedin:1", title="Software Engineer, New Grad", url="https://www.linkedin.com/jobs/view/1")], earlier,
+          source_id="linkedin-search", snapshot="window")
+    pid = s.item("linkedin-search", "linkedin:1")["posting_id"]
+    assert filters.unconfirmed(s.posting_links(pid), prof)
+    client = BoardClient({ASHBY: {"jobs": [{"id": U1, "title": "Software Engineer (New Grad)", "location": "New York, NY",
+                                            "jobUrl": f"https://jobs.ashbyhq.com/acme/{U1}"}]}})
+    _night(cfg, s, client, _iso(datetime.now(timezone.utc)))
+    assert client.calls == [("GET", ASHBY)]
+    assert s.find_key(f"job:ashby:{U1}") == pid and filters.unconfirmed(s.posting_links(pid), prof) is None
     s.close()
 
 

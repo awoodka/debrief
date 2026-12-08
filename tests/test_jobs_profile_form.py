@@ -368,6 +368,32 @@ def test_other_us_places_save_from_the_page_and_its_summary_says_how_much_lower(
     assert "Remote in the US · NYC · elsewhere in the US, ranked 3 lower" in client.get("/profile").text
 
 
+def test_sites_that_dont_count_alone_save_from_the_page_and_the_summary_says_their_jobs_wait(site):
+    cfg, client, _ = site
+    page = client.get("/profile").text
+    assert '<label for="i-filters-unconfirmed_hosts">Sites that don&#39;t count alone</label>' in page
+    assert "wait" not in page.split('id="keep">')[1].split("</summary>")[0]
+    v, before = profile.latest(cfg)
+    r = _post(client, {**_form(client), "filters.unconfirmed_hosts": "linkedin.com"}, action="save")
+    assert r.status_code == 303 and profile.latest(cfg) == (v + 1, {**before, "filters": {**before["filters"],
+                                                                                          "unconfirmed_hosts": ["linkedin.com"]}})
+    page = client.get("/profile").text
+    assert "companies hidden · jobs only on linkedin.com wait" in page and "linkedin.com</textarea>" in page
+    r = _post(client, _form(client), action="save")
+    assert r.status_code == 303 and "No%20change" in r.headers["location"] and profile.latest(cfg)[0] == v + 1
+    r = _post(client, {**_form(client), "filters.unconfirmed_hosts": ""}, action="save")
+    assert r.status_code == 303 and profile.latest(cfg)[1] == before
+
+
+def test_a_url_in_sites_that_dont_count_alone_is_refused_in_plain_words(site):
+    cfg, client, _ = site
+    v, _ = profile.latest(cfg)
+    r = _post(client, {**_form(client), "filters.unconfirmed_hosts": "https://www.linkedin.com/jobs"}, action="save")
+    assert r.status_code == 400 and profile.latest(cfg)[0] == v
+    box = r.text.split('<label for="i-filters-unconfirmed_hosts">')[1].split('class="hint"')[0]
+    assert "Type just the site, like linkedin.com." in box
+
+
 def test_check_says_so_and_writes_nothing_and_a_failed_check_is_not_called_a_failed_save(site):
     cfg, client, _ = site
     v, _ = profile.latest(cfg)
@@ -670,7 +696,8 @@ FULL = doc(ranking={"threshold": 40, "max_candidates": 150, "top_n": 30, "per_co
            filters__locations__other_us=False,
            companies=[{"name": "Acme", "board": "greenhouse:acme", "note": "n", "kind": "large"}, {"name": "Globex"}],
            resume="Alex Example\nBS Computer Science, Example U",
-           filters__blocklist=["Initrode"], position_types=[{"name": "A", "titles": ["a", "b"]}, {"name": "B", "titles": ["c"]}])
+           filters__blocklist=["Initrode"], filters__unconfirmed_hosts=["linkedin.com"],
+           position_types=[{"name": "A", "titles": ["a", "b"]}, {"name": "B", "titles": ["c"]}])
 
 
 def _leaf_paths(node, path=()):

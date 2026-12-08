@@ -499,9 +499,10 @@
     Workable and Recruitee per board; never company sites. A Greenhouse id from a company page (?gh_jid=) with no
     known board gets up to 4 guessed board names, proved by the API answering for that exact job; a found board
     goes in the directory. A job no board reaches gets the page a listing links to, tried in order: jobright,
-    LinkedIn's guest job page (the alert emails' links); at most max_pages[site] a night, outside max_requests,
-    stored as the description and job criteria only, never the people the page names. A host that blocks us is
-    asked nothing more that night. LinkedIn read 15 of 15 test pages (2026-11-23)."
+    LinkedIn's guest job page (the alert emails' links), unless every open listing of it is on the profile's
+    filters.unconfirmed_hosts (the board finder keeps looking for those); at most max_pages[site] a night,
+    outside max_requests, stored as the description and job criteria only, never the people the page names. A
+    host that blocks us is asked nothing more that night. LinkedIn read 15 of 15 test pages (2026-11-23)."
 
 # ----------------------------------------------------------------------- the alert inbox (Gmail)
 - id: alert-inbox

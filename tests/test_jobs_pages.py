@@ -86,13 +86,12 @@ def nights(tmp_path, monkeypatch, listings, answers, options=None):
     source = cfg.source("describe")
     if options is not None:
         source = replace(source, options={**source.options, **options})
-    _, prof = profile.latest(cfg)
     runs = iter(range(1, 10))
 
     def night():
         client.asked.clear()
-        out = collect.collect_source(cfg, s, client, source, f"run-{next(runs)}", now.date().isoformat(), now, prof, {},
-                                     lambda *a, **k: None)
+        out = collect.collect_source(cfg, s, client, source, f"run-{next(runs)}", now.date().isoformat(), now,
+                                     profile.latest(cfg)[1], {}, lambda *a, **k: None)
         return list(client.asked), out
     return cfg, s, night
 
@@ -137,6 +136,18 @@ def test_a_linkedin_block_stops_linkedin_for_the_night_but_not_other_sites(tmp_p
     assert out["blocked"] == [{"host": "www.linkedin.com", "why": why, "by": "describe", "skipped": 0}]
     asked, _ = night()
     assert asked == [LI_GUEST.format(4000000001)]
+    s.close()
+
+
+def test_a_job_only_on_linkedin_gets_no_page_read_so_the_board_finder_can_still_confirm_it(tmp_path, monkeypatch):
+    cfg, s, night = nights(tmp_path, monkeypatch, [("linkedin:4000000001", LI.format(4000000001)),
+                                                   ("jr", JR.format("aa"), "jobright-newgrad")],
+                           {LI_GUEST.format(4000000001): linkedin_page(), JR.format("aa"): READ[1]})
+    prof = profile.latest(cfg)[1]
+    profile.save(cfg, {**prof, "filters": {**prof["filters"], "unconfirmed_hosts": ["linkedin.com"]}})
+    asked, _ = night()
+    assert asked == [JR.format("aa")]
+    assert s.texts_for(s.item("alert-inbox", "linkedin:4000000001")["posting_id"]) is None
     s.close()
 
 
